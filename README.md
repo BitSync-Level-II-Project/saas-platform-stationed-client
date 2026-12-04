@@ -1,56 +1,20 @@
-# Welcome to your Expo app 👋
+# SiteTrace Stationed Client
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+SiteTrace Stationed Client is the mobile app for a phone mounted at a fixed business location, such as a warehouse receiving dock. A technician places and pairs the phone once. The goal is for the station to receive tasks from the SiteTrace web portal, guide the person presenting an item by voice, capture its label and photo, and submit the record automatically when a connection is available.
 
-## Get started
+## Current checkpoint
 
-1. Install dependencies
+The first checkpoint covers the Welcome screen and setup instructions. From **Welcome to SiteTrace Station**, tap **Set up this station**, read the placement instructions, then tap **Back to welcome**.
 
-   ```bash
-   npm install
+## Run locally on Android
+
+1. Open PowerShell in the `saas-platform-stationed-client` repository.
+2. Install the locked dependencies and start Expo.
+
+   ```powershell
+   npm.cmd ci
+   npm.cmd start
    ```
 
-2. Start the app
-
-   ```bash
-   npx expo start
-   ```
-
-In the output, you'll find options to open the app in a
-
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
-
-You can start developing by editing the files inside the **src/app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
-
-## Get a fresh project
-
-When you're ready, run:
-
-```bash
-npm run reset-project
-```
-
-This command will move the starter code to the **example** directory and create a blank **src/app** directory where you can start developing.
-
-### Other setup steps
-
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
-
-## Learn more
-
-To learn more about developing your project with Expo, look at the following resources:
-
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
-
-## Join the community
-
-Join our community of developers creating universal apps.
-
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+3. Connect the Android phone and PC to the same Wi-Fi network. Open a compatible version of Expo Go on the phone and scan the QR code displayed in the terminal.
+4. Verify the Welcome → setup instructions → Welcome flow on the phone.
