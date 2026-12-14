@@ -1,20 +1,49 @@
 # SiteTrace Stationed Client
 
-SiteTrace Stationed Client is the mobile app for a phone mounted at a fixed business location, such as a warehouse receiving dock. A technician places and pairs the phone once. The goal is for the station to receive tasks from the SiteTrace web portal, guide the person presenting an item by voice, capture its label and photo, and submit the record automatically when a connection is available.
+A technician mounts the phone in portrait orientation and pairs it once.
+The station will receive web assignments, guide label presentation by voice,
+and save evidence before sending it to the shared API.
 
-## Current checkpoint
+## SCRUM-111 checkpoint
 
-The first checkpoint covers the Welcome screen and setup instructions. From **Welcome to SiteTrace Station**, tap **Set up this station**, read the placement instructions, then tap **Back to welcome**.
+The current screen supports Welcome, setup instructions, and a six-character
+format check. Pairing with the server and saving assignments are future steps.
+The Android project now uses React Native Community CLI with React Native 0.88.1.
+The installed release variant includes its JavaScript so startup can be tested
+without Metro or a network. Metro still supports day-to-day development.
 
-## Run locally on Android
+## Windows setup
 
-1. Open PowerShell in the `saas-platform-stationed-client` repository.
-2. Install the locked dependencies and start Expo.
+Use Node 24, JDK 17, Android SDK Platform 37 and Build Tools 37.0.0.
+Enable USB debugging and authorize the computer on the handset.
+From the repository root in PowerShell with one connected Android phone run
 
-   ```powershell
-   npm.cmd ci
-   npm.cmd start
-   ```
+```powershell
+npm.cmd ci
+adb devices
+npx.cmd tsc --noEmit
+npm.cmd run lint
+npm.cmd test -- --runInBand
+```
 
-3. Connect the Android phone and PC to the same Wi-Fi network. Open a compatible version of Expo Go on the phone and scan the QR code displayed in the terminal.
-4. Verify the Welcome → setup instructions → Welcome flow on the phone.
+For development use `npm.cmd start` in one terminal and
+`npm.cmd run android` in a second terminal. For a standalone test use
+
+```powershell
+cd android
+.\gradlew.bat :app:assembleRelease
+adb install -r .\app\build\outputs\apk\release\app-release.apk
+cd ..
+```
+
+The template uses the standard debug key for this internal test APK.
+Store production signing material separately. Stop Metro, remove USB, disable
+Wi-Fi and mobile data, force stop the app, then open SiteTrace Station.
+Check Welcome → Set up this station → enter A1 and blur the input → enter
+ABC123 → Back to welcome. Record the handset, OS, commit and result in SCRUM-111.
+
+## Offline work
+
+SCRUM-112 caches a published task and pinned template. SCRUM-113 saves a matching
+scan and photo on the mounted phone. SCRUM-114 verifies recovery after an offline
+restart and one server receipt after reconnecting with the same capture ID.
