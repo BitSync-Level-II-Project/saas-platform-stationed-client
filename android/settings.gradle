@@ -1,6 +1,15 @@
 pluginManagement { includeBuild("../node_modules/@react-native/gradle-plugin") }
 plugins { id("com.facebook.react.settings") }
 extensions.configure(com.facebook.react.ReactSettingsExtension){ ex -> ex.autolinkLibrariesFromCommand() }
+
+// A stale autolinking cache can leave the JS API in the APK without native storage.
+if (findProject(':react-native-async-storage_async-storage') == null) {
+    throw new GradleException(
+        'AsyncStorage was not linked. Run npm ci from the repository root, remove ' +
+        'android/build/generated/autolinking/autolinking.json and rebuild.'
+    )
+}
+
 rootProject.name = 'SiteTraceStation'
 include ':app'
 includeBuild('../node_modules/@react-native/gradle-plugin')

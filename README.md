@@ -6,8 +6,11 @@ and save evidence before sending it to the shared API.
 
 ## SCRUM-111 checkpoint
 
-The current screen supports Welcome, setup instructions, and a six-character
-format check. Pairing with the server and saving assignments are future steps.
+SCRUM-124 adds local demo pairing. Use HX79KR for Receiving 01 at Dock A.
+Only the demo station ID is saved in AsyncStorage. The sample shipment task
+comes from src/station/demoStation.ts. This public demo code grants no API
+access. Replace local pairing with server enrollment before production.
+
 The Android project now uses React Native Community CLI with React Native 0.88.1.
 The installed release variant includes its JavaScript so startup can be tested
 without Metro or a network. Metro still supports day-to-day development.
@@ -39,8 +42,11 @@ cd ..
 The template uses the standard debug key for this internal test APK.
 Store production signing material separately. Stop Metro, remove USB, disable
 Wi-Fi and mobile data, force stop the app, then open SiteTrace Station.
-Check Welcome → Set up this station → enter A1 and blur the input → enter
-ABC123 → Back to welcome. Record the handset, OS, commit and result in SCRUM-111.
+On an unpaired install, open Set up this station. Press Pair station with
+A1, then ABC123. Check the format and incorrect-code messages. Submit hx79kr
+with the keyboard Done key. Expect Assigned tasks with SHP-1842 at Receiving 01.
+Force stop and reopen offline. The same task should appear without pairing again.
+Record the handset, OS, commit and results in SCRUM-124.
 
 ## Offline work
 
