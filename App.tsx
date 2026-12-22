@@ -1,87 +1,77 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useReducer, useState } from 'react';
 import {
   ActivityIndicator,
+  AppState,
+  NativeModules,
   Pressable,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import WelcomeScreen from './src/screens/WelcomeScreen';
-import AssignedTasksScreen from './src/screens/AssignedTasksScreen';
-import {
-  restoreDemoStation,
-  station,
-  tasksForStation,
-} from './src/station/demoStation';
-
-type Stage = 'checking' | 'welcome' | 'paired' | 'error';
+import { Station } from './src/station/engine';
+import { api } from './src/station/api';
+import Pair from './src/screens/Pair';
+import Queue from './src/screens/Queue';
 
 export default function App() {
-  const [stage, setStage] = useState<Stage>('checking');
-
+  const [, redraw] = useReducer((value: number) => value + 1, 0);
+  const [station] = useState(
+    () => new Station(NativeModules.StationKit, api, redraw),
+  );
   useEffect(() => {
-    if (stage !== 'checking') return;
-    let active = true;
-    restoreDemoStation().then(
-      paired => {
-        if (active) setStage(paired ? 'paired' : 'welcome');
-      },
-      () => {
-        if (active) setStage('error');
-      },
+    station.foreground(AppState.currentState === 'active');
+    station.start();
+    const listener = AppState.addEventListener('change', value =>
+      station.foreground(value === 'active'),
     );
+    const timer = setInterval(() => {
+      station.tick();
+    }, 100);
     return () => {
-      active = false;
+      clearInterval(timer);
+      listener.remove();
+      station.foreground(false);
     };
-  }, [stage]);
-
+  }, [station]);
   return (
     <SafeAreaProvider>
-      {stage === 'checking' && (
+      {station.fault ? (
         <View style={styles.center}>
-          <ActivityIndicator
-            accessibilityLabel="Checking station"
-            color="#4F46E5"
-          />
-        </View>
-      )}
-      {stage === 'error' && (
-        <View style={styles.center}>
-          <Text style={styles.message}>Could not read the saved station.</Text>
+          <Text style={styles.message}>{station.fault}</Text>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Try again"
-            onPress={() => setStage('checking')}
             style={styles.button}
+            onPress={() => station.start()}
           >
-            <Text style={styles.label}>Try again</Text>
+            <Text style={styles.label}>Retry storage</Text>
           </Pressable>
         </View>
-      )}
-      {stage === 'welcome' && (
-        <WelcomeScreen onPaired={() => setStage('paired')} />
-      )}
-      {stage === 'paired' && (
-        <AssignedTasksScreen
-          station={station}
-          tasks={tasksForStation(station.id)}
-        />
+      ) : !station.ready ? (
+        <View style={styles.center}>
+          <ActivityIndicator
+            color="#4F46E5"
+            accessibilityLabel="Opening station"
+          />
+        </View>
+      ) : station.session ? (
+        <Queue station={station} />
+      ) : (
+        <Pair station={station} />
       )}
     </SafeAreaProvider>
   );
 }
-
 const styles = StyleSheet.create({
   center: {
     flex: 1,
+    padding: 24,
     alignItems: 'center',
     justifyContent: 'center',
-    padding: 24,
-    gap: 18,
+    gap: 16,
     backgroundColor: '#F6F7FB',
   },
-  message: { color: '#20223D', fontSize: 18 },
-  button: { backgroundColor: '#4F46E5', padding: 16, borderRadius: 12 },
-  label: { color: 'white', fontWeight: '700', fontSize: 16 },
+  message: { fontSize: 17, color: '#20223D' },
+  button: { backgroundColor: '#4F46E5', borderRadius: 14, padding: 16 },
+  label: { color: '#FFF', fontSize: 16, fontWeight: '700' },
 });
