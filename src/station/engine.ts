@@ -326,10 +326,8 @@ export class Station {
       for (const task of live) {
         if (!this.running || this.session !== s) return;
         if (this.state.jobs.some(j => j.task.id === task.id)) continue;
-        if (this.others.some(t => t.id === task.id)) {
-          skipped.push(task);
-          continue;
-        }
+        // A manager can change the form without changing the assignment ID.
+        // Only a durable job pins its version and capture schedule.
         let d;
         try {
           d = await this.api.detail(s.accessToken, task.id);

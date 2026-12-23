@@ -38,6 +38,15 @@ test('shows each task’s photo total, next interval and upload progress', async
     job('active', [2000, 9000, 4000], [1]),
     job('queued', Array(7).fill(3000), []),
   ];
+  station.others = [
+    {
+      ...station.state.jobs[0].task,
+      id: 'other',
+      code: 'T1',
+      title: 'Checklist',
+      status: 'IN_PROGRESS',
+    },
+  ];
   let screen!: ReactTestRenderer;
   try {
     await act(async () => {
@@ -53,8 +62,19 @@ test('shows each task’s photo total, next interval and upload progress', async
         'Waiting for camera · 0/7 saved',
         'Saved locally · 1/2 uploaded',
         '1 photo · Receipt received',
+        'T1 · Checklist · In progress',
       ]),
     );
+    const queued = station.state.jobs[3];
+    queued.hold = 'Assignment removed or closed';
+    station.state.jobs = [queued];
+    await act(async () => {
+      screen.update(<Queue station={station} />);
+    });
+    const held = screen.root.findAllByType(Text).map(t => t.props.children);
+    expect(held).toContain('Assignment needs attention');
+    expect(held).toContain('Assignment removed or closed · 0/7 saved');
+    expect(held).not.toContain('Photos saved on this phone');
   } finally {
     await act(async () => {
       screen?.unmount();

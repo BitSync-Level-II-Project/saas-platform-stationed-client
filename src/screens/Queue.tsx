@@ -23,6 +23,7 @@ export default function Queue({ station }: { station: Station }) {
   const { visible, active, session, pending } = station;
   const done = station.state.jobs.filter(j => j.receipt).reverse();
   const waiting = pending.filter(j => j !== active);
+  const needsReview = pending.some(j => j.hold);
   useEffect(() => {
     let alive = true;
     async function check() {
@@ -167,14 +168,18 @@ export default function Queue({ station }: { station: Station }) {
         ) : (
           <View style={s.card}>
             <Text style={s.name}>
-              {pending.length
+              {needsReview
+                ? 'Assignment needs attention'
+                : pending.length
                 ? 'Photos saved on this phone'
                 : station.receiving
                 ? 'Checking assignments…'
                 : 'Waiting for a timed photo task'}
             </Text>
             <Text style={s.small}>
-              {pending.length
+              {needsReview
+                ? 'Check the queue below and contact your supervisor.'
+                : pending.length
                 ? 'The queue below shows the sync status.'
                 : 'The camera starts automatically when a matching task arrives.'}
             </Text>
@@ -194,12 +199,13 @@ export default function Queue({ station }: { station: Station }) {
               {j.task.code} · {j.task.title}
             </Text>
             <Text style={j.hold ? s.warn : s.small}>
-              {j.hold ||
-                (j.times.length === j.photos.length
-                  ? j.posting
-                    ? 'Confirming submission'
-                    : `Saved locally · ${j.keys.length}/${j.photos.length} uploaded`
-                  : `Waiting for camera · ${j.times.length}/${j.photos.length} saved`)}
+              {j.hold
+                ? `${j.hold} · ${j.times.length}/${j.photos.length} saved`
+                : j.times.length === j.photos.length
+                ? j.posting
+                  ? 'Confirming submission'
+                  : `Saved locally · ${j.keys.length}/${j.photos.length} uploaded`
+                : `Waiting for camera · ${j.times.length}/${j.photos.length} saved`}
             </Text>
           </View>
         ))}
@@ -223,7 +229,8 @@ export default function Queue({ station }: { station: Station }) {
         {station.others.map(t => (
           <View key={t.id} style={s.row}>
             <Text style={s.small}>
-              {t.code} · {t.title}
+              {t.code} · {t.title} ·{' '}
+              {t.status === 'IN_PROGRESS' ? 'In progress' : 'Assigned'}
             </Text>
           </View>
         ))}

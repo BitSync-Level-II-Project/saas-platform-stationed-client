@@ -364,6 +364,26 @@ it('leaves unrelated and closed tasks untouched, even on repeated refresh', asyn
   expect(s.pending).toHaveLength(0);
   expect(f.log).toEqual([]);
 });
+it.each(['refresh', 'poll'])(
+  'rechecks a previously skipped assignment on %s without duplicating it',
+  async mode => {
+    const task = custom([undefined, undefined]);
+    const f = setup([task]);
+    const s = await f.paired();
+    expect(s.others).toHaveLength(1);
+    expect(s.active).toBeUndefined();
+    task.templateVersionId = 'v2';
+    task.form.versionId = 'v2';
+    task.form.fields[1].intervalSeconds = 8;
+    if (mode === 'refresh') await s.refresh();
+    else await f.step(s, 15000);
+    expect(s.others).toHaveLength(0);
+    expect(s.active?.intervalsMs).toEqual([5000, 8000]);
+    await s.refresh();
+    expect(s.pending).toHaveLength(1);
+    expect(f.log).toEqual(['photo job1 0']);
+  },
+);
 it('captures at 0/5/10/15/20 s, then submits all five keys with UTC times once', async () => {
   const f = setup();
   const send = jest.spyOn(f.api, 'submit');

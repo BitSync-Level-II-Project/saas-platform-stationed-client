@@ -52,7 +52,8 @@ For another build with the same dependency lockfile, reuse node_modules and Grad
 | Restart | Stop the app after photo 2 while offline, then reopen the installed APK. | It restores two shots and resumes with the third. An interruption creates a longer gap. |
 | Upload interrupted | Cut the connection after two completed uploads. Reopen and reconnect. | The first two confirmed keys are reused. All originals stay until the receipt. |
 | Permission and storage | Deny camera access, then grant it in Settings. Simulate a full disk only in the tests. | No capture before permission. Failed local writes leave the counter unchanged. |
-| Wrong assignment | Assign an ordinary template or close a queued task while online. | No automatic photos for the ordinary template. A closed task is held once the changed list arrives. |
+| Wrong assignment | Assign an ordinary template or close a queued task while online. | Ordinary forms show their assignment status without activating the camera. A closed task shows the hold reason and actual saved count. |
+| Updated assignment | Change a previously skipped assignment to a timed form. Refresh or wait for the next poll. | The station rechecks the details and queues the task once. Existing camera jobs keep their pinned schedule. |
 | Lost reply | Run the automated lost-receipt case and check the API retry with the exact same body in a test tenant. | One review record. A repeat response uses the existing submission ID. |
 
 Record the phone model, APK commit, task code, measured UTC gaps, receipt ID and web result under SCRUM-113 and SCRUM-114. Avoid recording pairing codes or signed URLs. The dashboard is for monitoring. Refresh and Sign out are optional maintenance actions.
