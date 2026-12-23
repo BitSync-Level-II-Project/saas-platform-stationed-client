@@ -15,6 +15,7 @@ import {
 
 // React Native exposes a monotonic clock even though this project excludes DOM types.
 declare const performance: { now(): number };
+const stationId = 'receiving-01';
 const owner = (s: Session) =>
   JSON.stringify([s.user.organizationId, s.user.id]);
 const valid = (s: Session) =>
@@ -148,6 +149,13 @@ export class Station {
           throw new Error('Missing photo');
         job.times = times;
       }
+      // Preserve any queued evidence from a different installation, but never
+      // activate its camera or send its submissions under Receiving 01.
+      if (s.session && s.session.user.id !== stationId) {
+        s.locked = true;
+        this.error =
+          'This phone has another station saved. Contact your administrator.';
+      }
       this.state = s;
       this.ready = true;
       this.capture = '';
@@ -198,6 +206,10 @@ export class Station {
     this.notify();
     try {
       const next = { ...(await this.api.pair(pin)), pin };
+      if (valid(next) && next.user.id !== stationId) {
+        this.error = 'Use the pairing code for Receiving 01.';
+        return;
+      }
       if (
         !valid(next) ||
         (this.state.session && owner(next) !== owner(this.state.session))

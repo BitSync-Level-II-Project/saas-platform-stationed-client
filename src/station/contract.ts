@@ -114,9 +114,9 @@ export function plan(task: Detail) {
       intervalsMs.push(DEFAULT_INTERVAL_MS);
     } else {
       if (
-        !Number.isFinite(intervalSeconds) ||
-        intervalSeconds <= 0 ||
-        intervalSeconds > Number.MAX_SAFE_INTEGER / 1000
+        !Number.isInteger(intervalSeconds) ||
+        intervalSeconds < 1 ||
+        intervalSeconds > 3600
       )
         return;
       intervalsMs.push(intervalSeconds * 1000);

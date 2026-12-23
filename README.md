@@ -6,7 +6,7 @@ This React Native CLI Android demo turns a mounted portrait phone into the sensi
 
 - Keep the phone powered, unlocked and facing the inspection area. Use a test object and keep people and private information out of frame. Keep this app in the foreground. Backgrounding it releases the camera. Reopening the app resumes saved work. Android does not automatically reopen a force-stopped app.
 - The hosted test API is https://saas-platform-api-jet.vercel.app/api/v1. Deemantha must set one fixed six-digit DEV_STATIONED_PIN on the test deployment and redeploy. The app checks the exact format. The API checks the value and returns a station session. Keep the value out of source, screenshots and Jira. Initial pairing and receiving new tasks require internet.
-- Publish a template with any name and at least one required photo field. Set a positive numeric `intervalSeconds` on at least one photo. For UTC timestamps, include one required date-time field per photo in matching order. Without date-time fields, times stay local. All fields must be required and have unique IDs. Other field types disable automatic capture.
+- Publish a template with any name. In the Web editor, set each required timed photo to an integer interval of 1–3600 seconds and add one required date-time field per photo in matching order. All fields must have unique IDs. The client also accepts older photo-only forms with at least one timed photo. Without date-time fields, times stay local.
 - Assign the published version to STATIONED_PHONE with ID receiving-01 at an active site and business location. The assignment carries site, location and equipment identity. The phone does not sample GPS.
 - Existing test APKs may contain pending items in other storage. Finish or back up that work first. This version uses its own SQLite database and does not import previous prototype sessions or jobs. Never clear storage or uninstall while evidence is pending.
 
@@ -45,7 +45,7 @@ For another build with the same dependency lockfile, reuse node_modules and Grad
 | --- | --- | --- |
 | Pair | Try empty, five or seven digits, pasted spaces, letters, wrong six digits and the correct code | Invalid stays on pairing. Correct opens Assigned tasks. Grant camera access while using the app. |
 | Custom timing | Assign seven photos with intervals of 10, 2, omitted, 3, 1, 4 and 9 seconds and matching dates. Place a running clock in view. | Frames around 0, 2, 7, 10, 11, 15 and 24 seconds. One receipt and seven images with UTC times. |
-| Single photo | Assign one timed photo without date fields. | One capture on readiness and one photo answer. |
+| Single photo | Assign one timed photo and a date-time field. | One capture on readiness, one photo answer and one UTC timestamp. |
 | Untimed photos | Assign five required photos without any intervals. | The task appears under Other assignments and the camera stays closed. |
 | Two tasks | Assign A, wait until it appears, then assign B. Leave a regular form assigned too. | A finishes its captures before B. Uploading A may overlap B. The regular form never triggers the camera. |
 | Offline | After the first assignment is visible, disable Wi-Fi and mobile data. Leave the APK open. | All assigned photos save locally. No new assignments arrive. Reconnect and verify one record without pressing refresh. |

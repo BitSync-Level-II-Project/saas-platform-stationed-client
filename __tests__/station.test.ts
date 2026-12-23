@@ -228,6 +228,26 @@ it('distinguishes network failure from a wrong code and refuses worker credentia
   await s.pair(fakePin);
   expect(s.session).toBeUndefined();
 });
+it('rejects another station on first pairing and locks its saved queue without losing it', async () => {
+  const f = setup();
+  const s = await f.boot();
+  const other = { ...actor, user: { ...actor.user, id: 'another-station' } };
+  jest.spyOn(f.api, 'pair').mockResolvedValueOnce(other);
+  await s.pair(fakePin);
+  expect(s.error).toMatch(/Receiving 01/);
+  expect(s.session).toBeUndefined();
+  expect(await f.device.read()).toBeNull();
+  await s.pair(fakePin);
+  await s.tick();
+  await f.device.write(
+    JSON.stringify({ ...s.state, session: { ...other, pin: fakePin } }),
+  );
+  const restored = await f.boot();
+  await restored.tick();
+  expect(restored.session).toBeUndefined();
+  expect(restored.pending).toHaveLength(1);
+  expect(f.log).toEqual([]);
+});
 it('only accepts the exact published field contract', () => {
   const d = example();
   expect(plan(d)?.photos).toHaveLength(5);
@@ -268,7 +288,7 @@ it('requires timing on a photo regardless of the template name', () => {
   five.form.name = 'Renamed inspection';
   expect(plan(five)).toEqual(timed);
 });
-it.each([0, -3, NaN, Infinity])(
+it.each([0, -3, 1.5, 3601, NaN, Infinity])(
   'rejects invalid photo interval %s',
   seconds => {
     expect(plan(custom([1, seconds]))).toBeUndefined();

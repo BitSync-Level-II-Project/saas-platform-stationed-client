@@ -61,8 +61,7 @@ export default function Pair({ station }: { station: Station }) {
             accessibilityLiveRegion="polite"
             style={[s.hint, !!station.error && s.error]}
           >
-            {station.error ||
-              'Enter the six digits supplied by your administrator.'}
+            {station.error || 'Enter the six-digit code for Receiving 01.'}
           </Text>
           <Pressable
             accessibilityRole="button"
