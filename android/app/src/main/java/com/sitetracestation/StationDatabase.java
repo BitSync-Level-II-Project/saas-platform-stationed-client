@@ -24,20 +24,29 @@ final class StationDatabase extends SQLiteOpenHelper {
   private SecretKey key;
 
   StationDatabase(Context context) {
-    super(context, "timed-station-v1.sqlite", null, 1);
+    super(context, "timed-station-v1.sqlite", null, 2);
   }
 
   @Override
   public void onCreate(SQLiteDatabase db) {
     db.execSQL("CREATE TABLE station(id INTEGER PRIMARY KEY CHECK(id=1), state BLOB NOT NULL)");
+    createFrames(db);
+  }
+
+  private static void createFrames(SQLiteDatabase db) {
     db.execSQL(
-        "CREATE TABLE frames(attempt TEXT NOT NULL, slot INTEGER NOT NULL CHECK(slot BETWEEN 0 AND"
-            + " 4), utc INTEGER NOT NULL, jpeg BLOB NOT NULL, PRIMARY KEY(attempt,slot))");
+        "CREATE TABLE frames(attempt TEXT NOT NULL, slot INTEGER NOT NULL CHECK(slot >= 0),"
+            + " utc INTEGER NOT NULL, jpeg BLOB NOT NULL, PRIMARY KEY(attempt,slot))");
   }
 
   @Override
   public void onUpgrade(SQLiteDatabase db, int before, int after) {
-    throw new IllegalStateException("Missing station migration");
+    if (before != 1 || after != 2) throw new IllegalStateException("Missing station migration");
+    // SQLiteOpenHelper wraps this in a transaction. Preserve encrypted bytes and slot IDs.
+    db.execSQL("ALTER TABLE frames RENAME TO frames_v1");
+    createFrames(db);
+    db.execSQL("INSERT INTO frames(attempt,slot,utc,jpeg) SELECT attempt,slot,utc,jpeg FROM frames_v1");
+    db.execSQL("DROP TABLE frames_v1");
   }
 
   private SecretKey key() throws Exception {

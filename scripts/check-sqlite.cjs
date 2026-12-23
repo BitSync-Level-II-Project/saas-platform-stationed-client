@@ -12,15 +12,23 @@ const source = fs.readFileSync(
   ),
   'utf8',
 );
-const schema = [
-  ...source.replace(/"\s*\+\s*"/g, '').matchAll(/"(CREATE TABLE [^"]+)"/g),
-].map(m => m[1]);
-assert.equal(schema.length, 2);
+const sql = source.replace(/"\s*\+\s*"/g, '');
+const [station, frames] = [...sql.matchAll(/"(CREATE TABLE [^"]+)"/g)].map(
+  m => m[1],
+);
+const upgrade = sql.split('public void onUpgrade')[1].split('\n  }')[0];
+const migration = [
+  ...upgrade.matchAll(/db\.execSQL\("([^"]+)"\)|createFrames\(db\)/g),
+].map(m => m[1] ?? frames);
+assert.equal(migration.length, 4);
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'station-'));
 const file = path.join(tmp, 'local.db');
 let db = new DatabaseSync(file);
 try {
-  for (const ddl of schema) db.exec(ddl);
+  db.exec(station);
+  db.exec(
+    'CREATE TABLE frames(attempt TEXT NOT NULL, slot INTEGER NOT NULL CHECK(slot BETWEEN 0 AND 4), utc INTEGER NOT NULL, jpeg BLOB NOT NULL, PRIMARY KEY(attempt,slot))',
+  );
   const save = (id, slot) =>
     db
       .prepare('INSERT INTO frames(attempt,slot,utc,jpeg) VALUES(?,?,?,?)')
@@ -37,6 +45,13 @@ try {
   save('B', 0);
   assert.throws(() => save('A', 0), /UNIQUE/);
   assert.throws(() => save('A', 5), /CHECK/);
+  db.exec('BEGIN');
+  for (const statement of migration) db.exec(statement);
+  db.exec('COMMIT');
+  assert.throws(() => save('A', -1), /CHECK/);
+  assert.throws(() => save('A', 0), /UNIQUE/);
+  save('A', 5);
+  save('A', 6);
   db.close();
   db = new DatabaseSync(file);
   const rows = db
@@ -44,13 +59,13 @@ try {
     .all('A');
   assert.deepEqual(
     rows.map(r => r.slot),
-    [0, 1, 2, 3, 4],
+    [0, 1, 2, 3, 4, 5, 6],
   );
   assert.deepEqual(
     rows.map(r => r.jpeg[2]),
-    [0, 1, 2, 3, 4],
+    [0, 1, 2, 3, 4, 5, 6],
   );
-  assert.equal(rows[4].utc - rows[0].utc, 20000);
+  assert.equal(rows[6].utc - rows[0].utc, 30000);
   assert.equal(
     Buffer.from(
       db.prepare('SELECT state FROM station WHERE id=1').get().state,
@@ -60,7 +75,7 @@ try {
   db.prepare('DELETE FROM frames WHERE attempt=?').run('A');
   assert.equal(db.prepare('SELECT attempt FROM frames').get().attempt, 'B');
   console.log(
-    'PASS SQLite persistence, slot bounds, uniqueness, time order and attempt-specific cleanup',
+    'PASS SQLite v1 migration, seven photo slots, persistence, uniqueness, time order and attempt-specific cleanup',
   );
 } finally {
   db.close();

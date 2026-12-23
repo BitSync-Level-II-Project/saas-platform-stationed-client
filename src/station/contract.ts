@@ -1,6 +1,4 @@
-export const TEMPLATE = 'STATION_PHOTO_5X5';
-export const SHOTS = 5;
-export const INTERVAL = 5000;
+export const DEFAULT_INTERVAL_MS = 5000;
 export type Identity = {
   id: string;
   organizationId: string;
@@ -17,7 +15,13 @@ export type Item = {
   location: string;
   site: string;
 };
-export type Field = { id: string; type: string; required: boolean };
+export type Field = {
+  id: string;
+  type: string;
+  label?: string;
+  required: boolean;
+  intervalSeconds?: number | null;
+};
 export type Detail = Item & {
   templateVersionId: string;
   form: { name: string; versionId: string; fields: Field[] };
@@ -26,6 +30,7 @@ export type Job = {
   task: Item;
   version: string;
   photos: string[];
+  intervalsMs: number[];
   dates: string[];
   attempt: string;
   times: number[];
@@ -83,33 +88,50 @@ export function plan(task: Detail) {
     !assigned(task) ||
     !version ||
     form?.versionId !== version ||
-    form.name !== TEMPLATE ||
     !Array.isArray(form.fields)
   )
     return;
   const fields = form.fields;
   if (
-    fields.some(f => !f || !f.id?.trim() || f.required !== true) ||
+    fields.some(
+      f => typeof f?.id !== 'string' || !f.id.trim() || f.required !== true,
+    ) ||
     new Set(fields.map(f => f.id)).size !== fields.length
   )
     return;
-  const ids = (type: string) =>
-    fields.filter(f => f.type === type).map(f => f.id);
-  const photos = ids('photo'),
-    dates = ids('date-time');
+  const photoFields = fields.filter(f => f.type === 'photo');
+  const photos = photoFields.map(f => f.id);
+  const dates = fields.filter(f => f.type === 'date-time').map(f => f.id);
   if (
-    photos.length !== SHOTS ||
-    ![0, SHOTS].includes(dates.length) ||
+    !photoFields.some(f => f.intervalSeconds != null) ||
+    (dates.length !== 0 && dates.length !== photos.length) ||
     fields.length !== photos.length + dates.length
   )
     return;
-  return { version, photos, dates };
+  const intervalsMs: number[] = [];
+  for (const { intervalSeconds } of photoFields) {
+    if (intervalSeconds == null) {
+      intervalsMs.push(DEFAULT_INTERVAL_MS);
+    } else {
+      if (
+        !Number.isFinite(intervalSeconds) ||
+        intervalSeconds <= 0 ||
+        intervalSeconds > Number.MAX_SAFE_INTEGER / 1000
+      )
+        return;
+      intervalsMs.push(intervalSeconds * 1000);
+    }
+  }
+  return { version, photos, dates, intervalsMs };
 }
 export function payload(j: Job): Payload {
+  const count = j.photos.length;
   if (
-    j.times.length !== SHOTS ||
-    j.keys.length !== SHOTS ||
-    new Set(j.keys).size !== SHOTS
+    !count ||
+    (j.dates.length !== 0 && j.dates.length !== count) ||
+    j.times.length !== count ||
+    j.keys.length !== count ||
+    new Set(j.keys).size !== count
   )
     throw new Error('Incomplete evidence');
   return {

@@ -1,7 +1,6 @@
 import { Station } from '../src/station/engine';
 import {
   HttpError,
-  TEMPLATE,
   type Detail,
   type Device,
   type Remote,
@@ -34,14 +33,33 @@ function example(id = 'a'): Detail {
     location: 'Dock',
     templateVersionId: 'v1',
     form: {
-      name: TEMPLATE,
+      name: 'Receiving inspection',
       versionId: 'v1',
       fields: [1, 2, 3, 4, 5].flatMap(i => [
-        { id: 'photo_' + i, type: 'photo', required: true },
+        { id: 'photo_' + i, type: 'photo', required: true, intervalSeconds: 5 },
         { id: 'captured_' + i, type: 'date-time', required: true },
       ]),
     },
   };
+}
+function custom(
+  intervals: (number | undefined)[],
+  withDates = false,
+  id = 'custom',
+) {
+  const d = example(id);
+  d.form.name = 'Dock inspection';
+  d.form.fields = intervals.flatMap((intervalSeconds, i) => {
+    const photo = {
+      id: 'p' + i,
+      type: 'photo',
+      required: true,
+      intervalSeconds,
+    };
+    const date = { id: 't' + i, type: 'date-time', required: true };
+    return withDates ? [photo, date] : [photo];
+  });
+  return d;
 }
 function setup(tasks = [example()]) {
   let time = 0,
@@ -72,7 +90,9 @@ function setup(tasks = [example()]) {
     },
     put: async (id, slot) => {
       connect();
-      if (frames.get(id)?.length !== 5) throw new Error('Premature upload');
+      const job = (JSON.parse(raw!) as Saved).jobs.find(j => j.attempt === id);
+      if (!job || frames.get(id)?.length !== job.photos.length)
+        throw new Error('Premature upload');
       log.push('put ' + id + ' ' + slot);
     },
     purge: async id => {
@@ -147,8 +167,9 @@ function setup(tasks = [example()]) {
     await s.tick();
   }
   async function finish(s: Station) {
+    const job = s.active!;
     await step(s);
-    for (let i = 0; i < 4; i++) await step(s, 5000);
+    for (const ms of job.intervalsMs.slice(1)) await step(s, ms);
   }
   return {
     boot,
@@ -223,8 +244,118 @@ it('only accepts the exact published field contract', () => {
   c.form.versionId = 'wrong';
   expect(plan(c)).toBeUndefined();
 });
+it('requires timing on a photo regardless of the template name', () => {
+  expect(plan(custom([]))).toBeUndefined();
+  expect(plan(custom([undefined, undefined]))).toBeUndefined();
+  expect(plan(custom([undefined, 10]))?.intervalsMs).toEqual([5000, 10000]);
+  const d = custom([10, 3], true);
+  d.form.fields.pop();
+  expect(plan(d)).toBeUndefined();
+  d.form.fields[1].type = 'text';
+  expect(plan(d)).toBeUndefined();
+  const optional = custom([10], true);
+  optional.form.fields[1].required = false;
+  expect(plan(optional)).toBeUndefined();
+  const untimed = custom([undefined], true);
+  untimed.form.fields[1].intervalSeconds = 5;
+  expect(plan(untimed)).toBeUndefined();
+  const five = custom(Array(5).fill(undefined), true);
+  five.form.name = 'STATION_PHOTO_5X5';
+  expect(plan(five)).toBeUndefined();
+  five.form.fields[2].intervalSeconds = 8;
+  const timed = plan(five);
+  expect(timed?.intervalsMs).toEqual([5000, 8000, 5000, 5000, 5000]);
+  five.form.name = 'Renamed inspection';
+  expect(plan(five)).toEqual(timed);
+});
+it.each([0, -3, NaN, Infinity])(
+  'rejects invalid photo interval %s',
+  seconds => {
+    expect(plan(custom([1, seconds]))).toBeUndefined();
+  },
+);
+it('captures one photo immediately and submits only its photo field', async () => {
+  const f = setup([custom([10])]);
+  const submit = jest.spyOn(f.api, 'submit');
+  const s = await f.paired();
+  await s.tick();
+  expect(f.frames.get('job1')).toEqual([epoch]);
+  await s.tick();
+  expect(submit.mock.calls[0][1].answers).toEqual([
+    { fieldId: 'p0', value: 'orgs/org/tasks/custom/1.jpg' },
+  ]);
+  expect(s.canLeave).toBe(true);
+});
+it('uses the next slot interval, resumes offline past slot five and uploads seven matching pairs', async () => {
+  const f = setup([custom([10, 2, undefined, 3, 1, 4, 9], true)]);
+  const submit = jest.spyOn(f.api, 'submit');
+  const s = await f.paired();
+  f.setOnline(false);
+  await s.tick();
+  for (const ms of [2000, 5000, 3000, 1000, 4000]) {
+    const before = f.log.length;
+    await f.step(s, ms - 1);
+    expect(f.log).toHaveLength(before);
+    await f.step(s, 1);
+    expect(f.log).toHaveLength(before + 1);
+  }
+  const next = await f.boot();
+  await f.step(next, 8999);
+  expect(next.active?.times).toHaveLength(6);
+  await f.step(next, 1);
+  const times = [0, 2000, 7000, 10000, 11000, 15000, 24000].map(t => epoch + t);
+  expect(f.frames.get('job1')).toEqual(times);
+  f.setOnline(true);
+  await next.refresh();
+  expect(submit).toHaveBeenCalledTimes(1);
+  expect(submit.mock.calls[0][1].answers).toEqual([
+    ...times.map((_, i) => ({
+      fieldId: 'p' + i,
+      value: `orgs/org/tasks/custom/${i + 1}.jpg`,
+    })),
+    ...times.map((time, i) => ({
+      fieldId: 't' + i,
+      value: new Date(time).toISOString(),
+    })),
+  ]);
+  expect(next.pending).toHaveLength(0);
+});
+it('restores legacy snapshots without timing metadata at five-second intervals', async () => {
+  const f = setup();
+  const s = await f.paired();
+  await s.tick();
+  const saved = JSON.parse((await f.device.read())!);
+  delete saved.jobs[0].intervalsMs;
+  await f.device.write(JSON.stringify(saved));
+  const next = await f.boot();
+  await f.step(next, 4999);
+  expect(f.log).toHaveLength(1);
+  await f.step(next, 1);
+  expect(f.frames.get('job1')).toEqual([epoch, epoch + 5000]);
+});
+it('starts the next job without inheriting a removed task’s long delay', async () => {
+  const tasks = [custom([1, 120]), custom([2], false, 'b')];
+  const f = setup(tasks);
+  const s = await f.paired();
+  await s.tick();
+  tasks.shift();
+  await s.refresh();
+  await s.tick();
+  expect(f.log).toEqual(['photo job1 0', 'photo job2 0']);
+});
+it('retains the photos if the published timing changes before upload', async () => {
+  const task = custom([1, 2]);
+  const f = setup([task]);
+  const s = await f.paired();
+  await f.finish(s);
+  task.form.fields[1].intervalSeconds = 4;
+  await s.tick();
+  expect(s.pending[0].hold).toBeTruthy();
+  expect(f.frames.get('job1')).toHaveLength(2);
+  expect(f.received.size).toBe(0);
+});
 it('leaves unrelated and closed tasks untouched, even on repeated refresh', async () => {
-  const d = example('other');
+  const d = custom([undefined], false, 'other');
   d.form.name = 'Regular form';
   const f = setup([d, { ...example('done'), status: 'IN_REVIEW' }]);
   const s = await f.paired();

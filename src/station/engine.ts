@@ -1,8 +1,8 @@
 import {
   assigned,
+  DEFAULT_INTERVAL_MS,
   Device,
   HttpError,
-  INTERVAL,
   Item,
   Job,
   payload,
@@ -11,7 +11,6 @@ import {
   Remote,
   Saved,
   Session,
-  SHOTS,
 } from './contract';
 
 // React Native exposes a monotonic clock even though this project excludes DOM types.
@@ -49,7 +48,7 @@ export class Station {
   private saved = Promise.resolve();
   private renewal?: Promise<void>;
   private pollAt = 0;
-  private nextShot = 0;
+  private nextShot?: { job: Job; at: number };
   private sendAt = 0;
   private sendErrors = 0;
   private pollErrors = 0;
@@ -67,7 +66,10 @@ export class Station {
   }
   get active() {
     return this.state.jobs.find(
-      j => available(j) && j.times.length < SHOTS && j !== this.registering,
+      j =>
+        available(j) &&
+        j.times.length < j.photos.length &&
+        j !== this.registering,
     );
   }
   get pending() {
@@ -124,6 +126,14 @@ export class Station {
       )
         throw new Error('Invalid station');
       for (const job of s.jobs) {
+        // Snapshots from the original 5x5 client have no timing array.
+        job.intervalsMs ??= job.photos.map(() => DEFAULT_INTERVAL_MS);
+        if (
+          !job.photos.length ||
+          job.intervalsMs.length !== job.photos.length ||
+          job.intervalsMs.some(ms => !Number.isFinite(ms) || ms <= 0)
+        )
+          throw new Error('Invalid photo schedule');
         if (job.receipt) {
           await this.device.purge(job.attempt);
           continue;
@@ -132,7 +142,7 @@ export class Station {
         const times = await this.device.times(job.attempt);
         if (
           times.length < job.times.length ||
-          times.length > SHOTS ||
+          times.length > job.photos.length ||
           times.length < job.keys.length
         )
           throw new Error('Missing photo');
@@ -145,7 +155,10 @@ export class Station {
       this.network = 'Checking connection';
       this.pollAt = 0;
       this.sendAt = 0;
-      this.nextShot = this.active?.times.length ? this.now() + INTERVAL : 0;
+      const job = this.active;
+      this.nextShot = job?.times.length
+        ? { job, at: this.now() + job.intervalsMs[job.times.length] }
+        : undefined;
     } catch {
       this.stop();
     } finally {
@@ -269,12 +282,18 @@ export class Station {
     if (!this.running) return;
     const now = this.now();
     const work = [];
-    if (this.camera && !this.taking && this.active && now >= this.nextShot)
-      work.push(this.take(this.active));
+    const active = this.active;
+    if (
+      this.camera &&
+      !this.taking &&
+      active &&
+      (this.nextShot?.job !== active || now >= this.nextShot.at)
+    )
+      work.push(this.take(active));
     if (!this.renewal && !this.receiving && now >= this.pollAt)
       work.push(this.poll());
     const full = this.state.jobs.find(
-      j => available(j) && j.times.length === SHOTS,
+      j => available(j) && j.times.length === j.photos.length,
     );
     if (!this.renewal && full && !this.sending && now >= this.sendAt)
       work.push(this.deliver(full));
@@ -355,14 +374,23 @@ export class Station {
     try {
       const timestamp = await this.device.take(job.attempt, job.times.length);
       job.times.push(timestamp);
-      this.nextShot = Math.max(start + INTERVAL, this.now() + 100);
+      // The first photo starts when the camera is ready. Each later slot
+      // specifies its own gap from the previous capture.
+      const nextSlot = job.times.length;
+      this.nextShot =
+        nextSlot < job.photos.length
+          ? {
+              job,
+              at: Math.max(start + job.intervalsMs[nextSlot], this.now() + 100),
+            }
+          : undefined;
       this.capture = '';
       await this.save();
     } catch (e) {
       if ((e as { code?: string })?.code === 'STORE') this.stop();
       else {
         this.capture = 'Waiting for camera • retrying';
-        this.nextShot = this.now() + 1500;
+        this.nextShot = { job, at: this.now() + 1500 };
       }
     } finally {
       this.taking = false;
@@ -383,11 +411,13 @@ export class Station {
           current.id !== job.task.id ||
           spec?.version !== job.version ||
           JSON.stringify(spec.photos) !== JSON.stringify(job.photos) ||
+          JSON.stringify(spec.intervalsMs) !==
+            JSON.stringify(job.intervalsMs) ||
           JSON.stringify(spec.dates) !== JSON.stringify(job.dates)
         )
           throw new HttpError(409);
       }
-      while (job.keys.length < SHOTS) {
+      while (job.keys.length < job.photos.length) {
         if (!this.running || this.session !== s || job.hold) return;
         const { objectKey, uploadUrl } = await this.api.presign(
           token,

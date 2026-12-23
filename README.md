@@ -6,8 +6,8 @@ This React Native CLI Android demo turns a mounted portrait phone into the sensi
 
 - Keep the phone powered, unlocked and facing the inspection area. Use a test object and keep people and private information out of frame. Keep this app in the foreground. Backgrounding it releases the camera. Reopening the app resumes saved work. Android does not automatically reopen a force-stopped app.
 - The hosted test API is https://saas-platform-api-jet.vercel.app/api/v1. Deemantha must set one fixed six-digit DEV_STATIONED_PIN on the test deployment and redeploy. The app checks the exact format. The API checks the value and returns a station session. Keep the value out of source, screenshots and Jira. Initial pairing and receiving new tasks require internet.
-- Use an active site and business location. Publish STATION_PHOTO_5X5 with five required photo fields and five corresponding required date-time fields. Assign its version to STATIONED_PHONE with ID receiving-01. The task title can vary. Five required photos alone are accepted for compatibility but then shot times remain local. The recommended preset includes all ten fields.
-- The named template is a demo convention for a single task type. The assignment carries site, location and equipment identity. The phone does not sample GPS. This is a starting point for hierarchical equipment records, with no claim of standards certification.
+- Publish a template with any name and at least one required photo field. Set a positive numeric `intervalSeconds` on at least one photo. For UTC timestamps, include one required date-time field per photo in matching order. Without date-time fields, times stay local. All fields must be required and have unique IDs. Other field types disable automatic capture.
+- Assign the published version to STATIONED_PHONE with ID receiving-01 at an active site and business location. The assignment carries site, location and equipment identity. The phone does not sample GPS.
 - Existing test APKs may contain pending items in other storage. Finish or back up that work first. This version uses its own SQLite database and does not import previous prototype sessions or jobs. Never clear storage or uninstall while evidence is pending.
 
 ## Windows PowerShell
@@ -18,7 +18,7 @@ Use the existing checkout on feat/SCRUM-113-timed-photos with Node 24, JDK 17, A
 npm.cmd ci
 npx.cmd tsc --noEmit
 npm.cmd run lint
-npm.cmd test -- --runInBand
+npm.cmd test -- --runInBand --no-watchman
 node scripts/check-sqlite.cjs
 adb devices
 $abi = (adb shell getprop ro.product.cpu.abi).Trim()
@@ -34,9 +34,9 @@ For another build with the same dependency lockfile, reuse node_modules and Grad
 ## What runs on the phone
 
 1. Pair with exactly six digits. Spaces, extra characters and letters are rejected. A wrong code and a connection error have different messages. The Android Keystore protects the saved session and demo PIN. The app tries automatic renewal on HTTP 401 and locks if the server rejects the same identity. Use per-device revocable credentials before any production rollout.
-2. The dashboard fetches the assigned list and published task details. The first successful poll defines queue order. Later tasks join the end. Only ASSIGNED or IN_PROGRESS jobs with the exact template and pinned version enter the queue. Other active assignments remain visible without starting the camera.
-3. The camera worker uses the rear camera. It targets 0, 5, 10, 15 and 20 seconds after camera readiness. Exposure, storage and OS scheduling can add delay. A pause never triggers burst capture. SQLite commits the JPEG and UTC time with one unique attempt and slot before the progress count changes.
-4. A separate uploader starts after five local saves. It checks the assignment and version, obtains a private S3 upload URL per photo, and sends one JPEG at a time. The phone keeps successful object keys. It sends five object keys and five ISO times in one submission using the actual field IDs and a single stable clientAttemptId. The API stores the answers and task status in PostgreSQL. The APK never connects to PostgreSQL directly.
+2. The dashboard fetches the assigned list and published task details. The first successful poll defines queue order. Later tasks join the end. Only ASSIGNED or IN_PROGRESS jobs with a matching photo form and pinned version enter the queue. Other active assignments remain visible without starting the camera.
+3. The rear camera takes the first photo as soon as it is ready. Each subsequent photo uses its own interval from the previous capture, defaulting to five seconds when omitted. Exposure, storage and OS scheduling can add delay. SQLite commits the JPEG and UTC time with one unique attempt and slot before the progress count changes. After a restart a partial task waits the next slot's full interval. The database upgrade preserves existing frames and station data.
+4. A separate uploader starts once all photos for a task are saved. It checks the assignment, version, fields and timing, obtains a private S3 upload URL per photo, and sends one JPEG at a time. The phone keeps successful object keys. It sends all keys and any requested ISO times in one submission using the actual field IDs and a single stable clientAttemptId. The API stores the answers and task status in PostgreSQL. The APK never connects to PostgreSQL directly.
 5. A matching receipt is persisted before local image cleanup. A timeout replays the same answers and same attempt ID. A new presign after a lost upload reply may leave an unused S3 object. Plan server-side orphan cleanup. A changed or withdrawn assignment is held for investigation with the evidence retained. Guarded sign-out requires an empty pending queue.
 
 ## What to verify on the mounted phone
@@ -44,11 +44,13 @@ For another build with the same dependency lockfile, reuse node_modules and Grad
 | Test | Procedure | Expected result |
 | --- | --- | --- |
 | Pair | Try empty, five or seven digits, pasted spaces, letters, wrong six digits and the correct code | Invalid stays on pairing. Correct opens Assigned tasks. Grant camera access while using the app. |
-| Normal run | Assign one published preset. Place a running clock in the camera view. Leave the phone untouched. | Five different frames around 0, 5, 10, 15 and 20 seconds. One receipt in the app and one IN_REVIEW record with five images and UTC times. |
+| Custom timing | Assign seven photos with intervals of 10, 2, omitted, 3, 1, 4 and 9 seconds and matching dates. Place a running clock in view. | Frames around 0, 2, 7, 10, 11, 15 and 24 seconds. One receipt and seven images with UTC times. |
+| Single photo | Assign one timed photo without date fields. | One capture on readiness and one photo answer. |
+| Untimed photos | Assign five required photos without any intervals. | The task appears under Other assignments and the camera stays closed. |
 | Two tasks | Assign A, wait until it appears, then assign B. Leave a regular form assigned too. | A finishes its captures before B. Uploading A may overlap B. The regular form never triggers the camera. |
-| Offline | After the first assignment is visible, disable Wi-Fi and mobile data. Leave the APK open. | Progress reaches 5/5 locally. No new assignments arrive. Reconnect and verify one record without pressing refresh. |
+| Offline | After the first assignment is visible, disable Wi-Fi and mobile data. Leave the APK open. | All assigned photos save locally. No new assignments arrive. Reconnect and verify one record without pressing refresh. |
 | Restart | Stop the app after photo 2 while offline, then reopen the installed APK. | It restores two shots and resumes with the third. An interruption creates a longer gap. |
-| Upload interrupted | Cut the connection after two completed uploads. Reopen and reconnect. | The first two confirmed keys are reused. All five originals stay until the receipt. |
+| Upload interrupted | Cut the connection after two completed uploads. Reopen and reconnect. | The first two confirmed keys are reused. All originals stay until the receipt. |
 | Permission and storage | Deny camera access, then grant it in Settings. Simulate a full disk only in the tests. | No capture before permission. Failed local writes leave the counter unchanged. |
 | Wrong assignment | Assign an ordinary template or close a queued task while online. | No automatic photos for the ordinary template. A closed task is held once the changed list arrives. |
 | Lost reply | Run the automated lost-receipt case and check the API retry with the exact same body in a test tenant. | One review record. A repeat response uses the existing submission ID. |

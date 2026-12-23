@@ -13,7 +13,6 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { Station } from '../station/engine';
-import { SHOTS } from '../station/contract';
 
 const Preview = requireNativeComponent<ViewProps>('StationPreview');
 const permission = PermissionsAndroid.PERMISSIONS.CAMERA;
@@ -137,16 +136,32 @@ export default function Queue({ station }: { station: Station }) {
                   : station.capture || 'Auto capture'}
               </Text>
               <Text style={s.link} accessibilityLiveRegion="polite">
-                {progress} / {SHOTS} saved
+                {progress} / {active.photos.length} saved
               </Text>
             </View>
-            <View style={s.segments}>
-              {Array.from({ length: SHOTS }, (_, i) => (
-                <View key={i} style={[s.segment, i < progress && s.filled]} />
-              ))}
+            <View
+              style={s.track}
+              accessibilityRole="progressbar"
+              accessibilityValue={{
+                min: 0,
+                now: progress,
+                max: active.photos.length,
+              }}
+            >
+              <View
+                style={[
+                  s.filled,
+                  { width: `${(100 * progress) / active.photos.length}%` },
+                ]}
+              />
             </View>
             <Text style={s.small}>
-              One photo every 5 seconds · Keep this app open
+              {progress === 0
+                ? 'First photo when camera is ready'
+                : `${
+                    active.intervalsMs[progress] / 1000
+                  } s gap before next photo`}{' '}
+              · Keep this app open
             </Text>
           </View>
         ) : (
@@ -180,11 +195,11 @@ export default function Queue({ station }: { station: Station }) {
             </Text>
             <Text style={j.hold ? s.warn : s.small}>
               {j.hold ||
-                (j.times.length === SHOTS
+                (j.times.length === j.photos.length
                   ? j.posting
                     ? 'Confirming submission'
-                    : 'Saved locally · ' + j.keys.length + '/5 uploaded'
-                  : 'Waiting for camera · ' + j.times.length + '/5 saved')}
+                    : `Saved locally · ${j.keys.length}/${j.photos.length} uploaded`
+                  : `Waiting for camera · ${j.times.length}/${j.photos.length} saved`)}
             </Text>
           </View>
         ))}
@@ -197,7 +212,8 @@ export default function Queue({ station }: { station: Station }) {
               {j.task.code} · {j.task.title}
             </Text>
             <Text style={s.small}>
-              5 photos · Receipt {j.receipt?.slice(0, 8)}
+              {j.photos.length === 1 ? '1 photo' : `${j.photos.length} photos`}{' '}
+              · Receipt {j.receipt?.slice(0, 8)}
             </Text>
           </View>
         ))}
@@ -271,9 +287,8 @@ const s = StyleSheet.create({
   bold: { color: '#20223D', fontWeight: '600', fontSize: 16, flexShrink: 1 },
   small: { fontSize: 14, lineHeight: 20, color: '#515D73' },
   warn: { fontSize: 15, lineHeight: 21, fontWeight: '600', color: '#904504' },
-  segments: { flexDirection: 'row', gap: 5 },
-  segment: { flex: 1, height: 7, borderRadius: 4, backgroundColor: '#E4E6F5' },
-  filled: { backgroundColor: '#4F46E5' },
+  track: { height: 7, borderRadius: 4, backgroundColor: '#E4E6F5' },
+  filled: { height: '100%', borderRadius: 4, backgroundColor: '#4F46E5' },
   row: { backgroundColor: 'white', borderRadius: 14, padding: 15, gap: 5 },
   section: { fontSize: 16, fontWeight: '700', color: '#20223D', marginTop: 6 },
 });

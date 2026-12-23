@@ -1,14 +1,67 @@
 import { NativeModules, Text, TextInput } from 'react-native';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import App from '../App';
+import Queue from '../src/screens/Queue';
 import { api } from '../src/station/api';
-import { HttpError } from '../src/station/contract';
+import { HttpError, type Job } from '../src/station/contract';
+import { Station } from '../src/station/engine';
 
 jest.mock(
   'react-native-safe-area-context',
   () => require('react-native-safe-area-context/jest/mock').default,
 );
 jest.setTimeout(60000);
+test('shows each task’s photo total, next interval and upload progress', async () => {
+  const station = new Station(NativeModules.StationKit, api, jest.fn());
+  function job(id: string, intervalsMs: number[], times: number[]): Job {
+    return {
+      task: {
+        id,
+        title: id,
+        code: id,
+        site: 'Site',
+        location: 'Dock',
+        status: 'ASSIGNED',
+      },
+      attempt: id,
+      version: 'v1',
+      photos: intervalsMs.map((_, i) => 'p' + i),
+      dates: [],
+      intervalsMs,
+      times,
+      keys: [],
+    };
+  }
+  station.state.jobs = [
+    { ...job('done', [1000], [1]), receipt: 'received', keys: ['key'] },
+    { ...job('sync', [1000, 3000], [1, 3001]), keys: ['key'] },
+    job('active', [2000, 9000, 4000], [1]),
+    job('queued', Array(7).fill(3000), []),
+  ];
+  let screen!: ReactTestRenderer;
+  try {
+    await act(async () => {
+      screen = create(<Queue station={station} />);
+    });
+    const labels = screen.root
+      .findAllByType(Text)
+      .map(t => [t.props.children].flat().join(''));
+    expect(labels).toEqual(
+      expect.arrayContaining([
+        '1 / 3 saved',
+        '9 s gap before next photo · Keep this app open',
+        'Waiting for camera · 0/7 saved',
+        'Saved locally · 1/2 uploaded',
+        '1 photo · Receipt received',
+      ]),
+    );
+  } finally {
+    await act(async () => {
+      screen?.unmount();
+    });
+  }
+});
+
 test('shows pairing first, validates input and navigates directly to the automatic queue', async () => {
   const write = jest.fn().mockResolvedValue(undefined);
   NativeModules.StationKit = { read: jest.fn().mockResolvedValue(null), write };
