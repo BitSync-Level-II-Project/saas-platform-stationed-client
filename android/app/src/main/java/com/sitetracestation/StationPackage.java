@@ -7,6 +7,7 @@ import android.graphics.ImageFormat;
 import android.graphics.Matrix;
 import android.util.Size;
 import android.view.View;
+import android.view.ViewGroup;
 import androidx.camera.core.CameraSelector;
 import androidx.camera.core.ImageCapture;
 import androidx.camera.core.ImageCaptureException;
@@ -120,6 +121,27 @@ public final class StationPackage implements ReactPackage {
       PreviewView view = new PreviewView(context);
       view.setImplementationMode(PreviewView.ImplementationMode.COMPATIBLE);
       view.setScaleType(PreviewView.ScaleType.FIT_CENTER);
+      // CameraX adds its TextureView after React Native has laid out the preview.
+      // ReactViewGroup stops requestLayout(), leaving the new surface at 0 x 0.
+      view.setOnHierarchyChangeListener(
+          new ViewGroup.OnHierarchyChangeListener() {
+            @Override
+            public void onChildViewAdded(View parent, View child) {
+              view.post(
+                  () -> {
+                    if (!view.isAttachedToWindow() || child.getParent() != view) return;
+                    int width = view.getWidth(), height = view.getHeight();
+                    if (width == 0 || height == 0) return;
+                    view.measure(
+                        View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                        View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY));
+                    view.layout(view.getLeft(), view.getTop(), view.getRight(), view.getBottom());
+                  });
+            }
+
+            @Override
+            public void onChildViewRemoved(View parent, View child) {}
+          });
       view.addOnAttachStateChangeListener(
           new View.OnAttachStateChangeListener() {
             public void onViewAttachedToWindow(View v) {
